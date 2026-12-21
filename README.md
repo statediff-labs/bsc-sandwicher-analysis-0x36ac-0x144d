@@ -3,6 +3,7 @@
 > **Audit Window:** `2026-03-28 15:22 UTC` (`blk 89,249,872`, exact deploy of `0x36accdfa8f`) → `2026-12-21` (`blk 140,578,600`) — **`51,328,729` BSC mainnet blocks (`267.4 days`)**.
 > **Attribution Standard:** 100% of all `180,426` sandwich blocks reconciled with **`0` undetected bribe blocks**, **`0` non-operator bystander false positives** (strictly filtered to the exact `50`-EOA operator fleet), and all `28,208` shared-relay (`0xdfcfb98c` / `0xffff...fffe`) blocks resolved directly against the exact **BEP-322 `tx[-2]` builder pubkeys** from `bnb-chain/good-will-alliance/mev-info/bsc-mainnet/builder-list.toml` and `bnb-chain/bsc-mev-info/mainnet/builder-list.toml`.
 > **Pricing Standard:** Every USD figure is reported at **historical period-midpoint `BNB/USD`** (queried on-chain via PCS V3 `WBNB/USDT` `slot0` across all 9 thirty-day periods: `$591 → $651 → $606 → $581 → $600 → $740 → $740 → $698 → $447`) alongside **constant live-reference `BNB = $444.91`** and exact native token amounts.
+> **Live Remediation Status (`2026-12-21`):** Following disclosure (`bnb-chain/good-will-alliance#28`), **`BlockRazor` patched this bypass** — independently verified on-chain at **`0` hits since `09:00:37 UTC` (`blk 140613225`)**, down from `10–19` sandwiches/hour. `bloXroute` engineering has been notified; `Jetbldr` remains active.
 
 ---
 
@@ -95,7 +96,9 @@ flowchart LR
     VAULT <--> B2["Backup Back/Bribe Exec (21,080 B)<br/>0x25af352f...9c14"]
     B2 <--> HLP["Backup Helper (7,725 B)<br/>0x6935d647...55c4 (0xc9723e64)"]
     GFD -. "transfer() callback" .-> P1
-    EOA["50-EOA Rotation Fleet<br/>(3 distinct EOAs per bundle)"] --> P1
+    TRJ["Universal Router Trojan Buffer (4,089 B)<br/>0xc46a4fc1...df7e (34-35x 0x05 TSTORE)"] -. "reassembled CALL" .-> P1
+    EOA["50-EOA Rotation Fleet<br/>(3 distinct EOAs per bundle)"] --> TRJ
+    EOA --> P1
     EOA --> B1
     EOA --> B2
 ```
@@ -107,6 +110,7 @@ flowchart LR
 | **Master Deployer EOA** | `0x9a98c8b4e29989e05fb374ba9370e9143828f6a0` | `nonce = 367,784` | Deployed Vault, `GFD`, `0x36ac`, `0xf98d`; `GFD.owner()`; active in 50-EOA pool |
 | **Shared Capital Vault** | `0x144d395b5562c742259932d2ee6e1d8d092a21b8` | `52,170,577` (`2025-06-27 04:56`) | `20,569 B` · Holds `255.1 WBNB`, `$201.2k USDT`, `$121.6k USDC`, `$30.8k USD1` (`~$470k`) |
 | **Fake Hook Token (`GFD`)** | `0x92c723830edceaf9e0e1cd192af0a9a52c71279f` | `89,231,951` (`2026-03-28 13:08`) | `2,835 B` · `GreenField (GFD)` — deployed **2h 14m before** `0x36accdfa8f` |
+| **Trojan Calldata Buffer** | `0xc46a4fc10943afe6860f8a832d4c18c6eb7fdf7e` | Active (`slot 2 = 0x36accdfa8f`) | `4,089 B` · Fake ERC-20 (`name/symbol/totalSupply` revert); EIP-1153 `TSTORE`/`TLOAD` assembler abused via Universal Router `0x05` `TRANSFER` |
 | **Primary Sandwich Exec** | `0x36accdfa8fd659640e7067c90715f055686ab3ba` | `89,249,872` (`2026-03-28 15:22`) | `21,136 B` · `147,115` sandwich blocks |
 | **Backup Sandwich Exec #1** | `0x723508dd82759d8350fcf96eed43b9d8801caadb` | Active since Mar 2026 | `21,080 B` · Frontrun executor pulling from `0x144d395b` (`33,522` blocks) |
 | **Backup Sandwich Exec #2** | `0x25af352f4490cb40f12bd5a881bdd99838cc9c14` | Active since Mar 2026 | `21,080 B` · Backrun + `0xbc73ddf0` bribe executor |
@@ -116,7 +120,7 @@ flowchart LR
 ### 4.2 Two Active Filter-Bypass Pipelines
 
 1. **Primary Pipeline (`0x36accdfa8f` + `GFD`, `147,115` blocks — 4-tx atomic bundle, 3 distinct EOAs, `type 0x1`, `0.05 Gwei`):**
-   - **Tx 1 (Frontrun, `EOA A`, `0` bribe):** Calls a whitelisted retail router (`0x5994814f`, PancakeSwap Universal Router `0xd9c500df`, KyberSwap `0x6131b5fa`, 0x Settler `0x0000000000001ff3`, 1inch v6 `0x11111112`, Binance Web3 `0x1de460f3`, PCS V3 SmartRouter `0x1b81d678`, `0xe971d5fc`) and hijacks an internal swap callback to pull capital from `0x144d395b` through `0x36accdfa8f`.
+   - **Tx 1 (Frontrun, `EOA A`, `0` bribe — Universal Router `0x05` Calldata Smuggling):** Calls a whitelisted retail router (most commonly PancakeSwap Universal Router `0xd9c500df`, plus `0x5994814f`, KyberSwap `0x6131b5fa`, 0x Settler `0x0000000000001ff3`, 1inch v6 `0x11111112`, Binance Web3 `0x1de460f3`, PCS V3 SmartRouter `0x1b81d678`, `0xe971d5fc`). On Universal Router (e.g. `blk 140612967`, tx `0xeeecad1c052e193b5f9050821462f56d45f730456f0d0584b20119313ea30b4a`), `tx1` sends **`34–35` back-to-back `0x05` (`TRANSFER`) commands** targeting custom fake-ERC20 buffer **`0xc46a4fc10943afe6860f8a832d4c18c6eb7fdf7e`** (`slot 2 = 0x36accdfa8f`, `name/symbol/totalSupply` all revert). `inputs[0]` sets the payload byte-length header (`0x6a4` = `1,700 B`), and each subsequent `transfer(recipient, value)` hides **52 bytes** (`20 B` in `recipient` + `32 B` in `value`, starting with `0x36accdfa8f` selector `0xf4724de3`) into EIP-1153 transient storage (`TSTORE`). On the final chunk, `0xc46a4fc1` reassembles the payload via `TLOAD` and executes `0x36accdfa8f` from inside Universal Router to pull capital from `0x144d395b` and buy the target pool directly.
    - **Tx 2 (Victim):** Retail swap.
    - **Tx 3 (Backrun, `EOA B`, `0` bribe):** Calls a whitelisted router with `0.000112 BNB` to buy custom hook token **`0x92c72383...279f` (`GFD`)**. Inside `GFD.transfer()`, a hidden callback invokes `0x36accdfa8f` to sell the frontrun bag and return principal + profit to `0x144d395b`.
    - **Tx 4 (Decoupled Bribe, `EOA C`):** Separate tx paying builder tip directly (`0x1266c6be` BlockRazor) or via `0x36accdfa8f` (`0xbc73ddf0` → `0xe89c42bc` Jetbldr, `0x4848489f` 48Club, or shared relay proxy `0xdfcfb98c` used by `BlockRazor` & `bloXroute`).
@@ -227,7 +231,7 @@ Resolved from `bnb-chain/bsc-mev-info/main/mainnet/validator-list.toml`:
 
 ## 7. Permanent Builder Filter Patch Specification
 
-1. **Immediate Cluster Banlist:** Drop any bundle touching `0x144d395b5562c742259932d2ee6e1d8d092a21b8`, `0x36accdfa8fd659640e7067c90715f055686ab3ba`, `0x92c723830edceaf9e0e1cd192af0a9a52c71279f` (`GFD`), `0x723508dd82759d8350fcf96eed43b9d8801caadb`, `0x25af352f4490cb40f12bd5a881bdd99838cc9c14`, `0x6935d647c7ee6a01a7282f5d490aef9e651355c4`, `0xf98de191900c6064f3f3996fe2d0c1632d68f417`, or any of the 50 EOAs below.
+1. **Immediate Cluster Banlist:** Drop any bundle touching `0x144d395b5562c742259932d2ee6e1d8d092a21b8`, `0x36accdfa8fd659640e7067c90715f055686ab3ba`, `0xc46a4fc10943afe6860f8a832d4c18c6eb7fdf7e` (Trojan buffer), `0x92c723830edceaf9e0e1cd192af0a9a52c71279f` (`GFD`), `0x723508dd82759d8350fcf96eed43b9d8801caadb`, `0x25af352f4490cb40f12bd5a881bdd99838cc9c14`, `0x6935d647c7ee6a01a7282f5d490aef9e651355c4`, `0xf98de191900c6064f3f3996fe2d0c1632d68f417`, or any of the 50 EOAs below.
 2. **Root-Cause Detection Fix (Kills All Future Redeployments):**
    - **Never whitelist by top-level `tx.to` router address or require identical `tx.from`.**
    - **Internal Pool-Direction Pattern:** Across every simulated bundle `tx[0..n-1]`, inspect emitted `Swap` / `Transfer` logs. If `tx[i]` buys token `X` on pool `P`, an intervening `tx[j]` (`i < j < k`, unrelated sender) buys `X` on `P`, and `tx[k]` sells `X` on `P`, reject the entire bundle even if `tx[i]`/`tx[k]` use different EOAs, call whitelisted routers, or move the builder bribe into `tx[k+1]`.
