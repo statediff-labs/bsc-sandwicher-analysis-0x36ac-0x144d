@@ -3,7 +3,7 @@
 > **Audit Window:** `2026-03-28 15:22 UTC` (`blk 89,249,872`, exact deploy of `0x36accdfa8f`) → `2026-12-21` (`blk 140,578,600`) — **`51,328,729` BSC mainnet blocks (`267.4 days`)**.
 > **Attribution Standard:** 100% of all `180,426` sandwich blocks reconciled with **`0` undetected bribe blocks**, **`0` non-operator bystander false positives** (strictly filtered to the exact `50`-EOA operator fleet), and all `28,208` shared-relay (`0xdfcfb98c` / `0xffff...fffe`) blocks resolved directly against the exact **BEP-322 `tx[-2]` builder pubkeys** from `bnb-chain/good-will-alliance/mev-info/bsc-mainnet/builder-list.toml` and `bnb-chain/bsc-mev-info/mainnet/builder-list.toml`.
 > **Pricing Standard:** Every USD figure is reported at **historical period-midpoint `BNB/USD`** (queried on-chain via PCS V3 `WBNB/USDT` `slot0` across all 9 thirty-day periods: `$591 → $651 → $606 → $581 → $600 → $740 → $740 → $698 → $447`) alongside **constant live-reference `BNB = $444.91`** and exact native token amounts.
-> **Live Remediation Status (`2026-12-21`):** Following disclosure (`bnb-chain/good-will-alliance#28`), **`BlockRazor` patched this bypass** — independently verified on-chain at **`0` hits since `09:00:37 UTC` (`blk 140613225`)**, down from `10–19` sandwiches/hour. `bloXroute` engineering has been notified; `Jetbldr` remains active.
+> **Live Remediation Status (`2026-12-22 22:05 UTC`):** Following disclosure (`bnb-chain/good-will-alliance#28`), **`BlockRazor`** (`Dec 21 09:00 UTC`, `blk 140613225`, `37+` straight hours locked down) and **`Jetbldr`** (`Dec 22 12:25 UTC`, **`-99.95%`** USD drop — only `1` `$0.87` edge leak in `9.7h`) have both deployed filter fixes alongside **`48Club`** and **`NodeReal`**. Chain-wide cluster volume has fallen **`-98.3%`** (`~570/day` → `4` blocks in `9.7h`) and net profit **`-96.6%`** (`~$2,259/day` → `~$31` net), with zero evasion contract redeploys on Vault `0x144d395b`. **`bloXroute`** engineering is reviewing the remaining `UniV4 PoolManager` leak (`2` hits / `$93.53` in `9.7h`).
 
 ---
 
@@ -28,6 +28,19 @@
 > After absorbing `75,489` sandwich blocks (`$324,353` gross) across March–November 2026, **`48Club` tightened its anti-sandwich filter in late November 2026**, slashing its sandwich intake by **`98.3%`** (`8,428` blocks in P8 → **`142` blocks in P9**). Meanwhile **`NodeReal`** remained **`99.98%` clean** (`4` blocks / `$2.56` in bribes over the last 30 days).
 >
 > At the exact same time, the operator pivoted straight into **`Jetbldr`** (exploding from `11` blocks in P7 → `1,789` in P8 → **`2,640` in P9**, paying **`$86,636` in direct bribes in the last 30 days alone**) while **`BlockRazor`** (`13,708` blocks / `14,943` victims in the last 30 days) and **`bloXroute`** (`379` blocks / `$8,029` bribes in the last 30 days) remained open.
+
+### 1.1 Post-Disclosure Remediation & Live Impact (`2026-12-22 12:25 → 22:04 UTC`, `9.7h`)
+
+Measured live on BSC mainnet across the `9.66`-hour window immediately following `Jetbldr`'s Dec 22 filter rollout (`head blk 140909654`):
+
+| GWA Builder | Remediation Status | 30d Baseline (Pre-Disclosure) | Live Post-Patch (`9.7h`, `12:25–22:04 UTC`) | Verification Notes |
+| :--- | :--- | ---: | ---: | :--- |
+| **`48Club`** | Patched (`Nov 2026`) | `164` blks (`$81/day`) | **`0` blks (`$0.00`)** | `-98.3%` sustained since Nov 2026 |
+| **`NodeReal`** | Clean (`99.98%`) | `4` blks (`$0.13/day`) | **`0` blks (`$0.00`)** | `0` hits post-disclosure |
+| **`BlockRazor`** | Patched (`Dec 21 09:00 UTC`) | `13,708` blks (`$1,485/day`) | **`0` profitable** (`1` `$0.00` dust tx, `blk 140840258`) | **`37+` straight hours locked down** since `blk 140613225` |
+| **`Jetbldr`** | Patched (`Dec 22 12:25 UTC`) | `2,857` blks (`$4,364/day`) | **`1` edge leak (`$0.87`)** (`blk 140905971`) | **`-99.95%` USD drop**; leak used zero-inventory cross-pool + dust spoof (§4.3) |
+| **`bloXroute`** | Under Review (`Dec 21–22`) | `379` blks (`$406/day`) | **`2` blks (`$93.53`)** (`blk 140834813`, `140891527`) | Engineering notified with `UniV4` `USDT/USDC` hashes (§4.3) |
+| **All 5 Builders** | **4 of 5 Patched / Clean** | `570/day` · `$2,259/day` net | **`4` blks (`0.41/hr`) · `$94.40` gross (`~$31` net)** | **`-98.3%` volume / `-96.6%` net**; zero evasion redeploys on Vault `0x144d395b` |
 
 ---
 
@@ -128,6 +141,27 @@ flowchart LR
    - **Tx 1 (Frontrun, `EOA A`):** Universal Router `0xd9c500df` → pulls capital from `0x144d395b` through `0x723508dd`, deposits acquired target token back into `0x144d395b`.
    - **Tx 2 (Victim):** Retail swap.
    - **Tx 3–4 (Backrun, `EOA B` + `EOA C`):** `0x25af352f` pulls target token from `0x144d395b`; `0x6935d647` (`0xc9723e64`) dumps it back to quote token (paying bribe either inline via `tx.value` in `P1–P4`, e.g., `31.88 BNB` on `blk 89838615`, or in a separate Tx 5 `0x25af352f` `0xbc73ddf0` call in `P5–P9`, e.g., `8.11 BNB` on `blk 134492753`).
+
+### 4.3 Advanced Filter-Evasion Variants Observed Post-Disclosure (`2026-12-22`)
+
+1. **`Uniswap v4 PoolManager` (`0x28e2ea09`) Stable-to-Stable Sandwiches (Evading V2/V3-Only Pool Indexers):**
+   - Observed on **`bloXroute`** (e.g., **`blk 140808602`** at `2026-12-22 09:26:34 UTC`, validator `figment`, **`$35.14` gross / `0.05473 BNB` bribe** — inflicting a **`-9.0%` (`-$35.56`)** loss on a `$397.99` `USDT → USDC` retail swap; also **`blk 140804139`** at `08:53:05 UTC`, **`$22.83` gross / `0.03455 BNB` bribe**).
+   - Both legs execute inside singleton `Uniswap v4 PoolManager` (`0x28e2ea090877bf75740558f6bfb36a5ffee9e9df`) rather than per-pair V2/V3 pool contracts. Filters that only key sandwich checks by `log.address` or only index V2/V3 `Swap` topics miss `PoolManager` `Swap` events (`0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f`) keyed by `bytes32 poolId` (`topic[1]`).
+   - **Verified `blk 140808602` proof hashes (`USDT → USDC`, `$35.14` gross):**
+     - Front (`idx 1`, `23,623 USDT → 23,597 USDC` via `0xd9c500df` + `0xc46a4fc1`): `0x0516c47cede0d6b02bef7f88a42dcab753cba0c48f00956ea589949b6c75b6aa`
+     - Victim (`idx 2`, `397.99 USDT → 362.43 USDC`): `0x001ab6bd74b51698cea78296a2b2d1e1f0e1f96d4148e56a955082a06713f89a`
+     - Back (`idx 3`, `23,597 USDC → 23,658 USDT`, `GFD` hook): `0xc44ae8b87f22fffbf8e2c1ce25190cefeced53e535f2ddec767c2b55ad2f0a07`
+     - Bribe (`idx 4`, `0.05473 BNB` → `0xdfcfb98c` relay): `0xefc92ed34097c5c7e02d5f191725265ebed3ac9d4d7f0a81c6c264bcdc84d556`
+2. **Zero-Inventory Cross-Pool Sandwich + Dust Direction-Spoofing (`Jetbldr` Post-Patch Edge Case):**
+   - Observed as the sole `$0.87` leak across `9.7h` following `Jetbldr`'s Dec 22 filter rollout (**`blk 140905971`** at `2026-12-22 21:37:09 UTC`, **`$0.87` gross / `0.00141 BNB` bribe**). Combines two anti-filter tricks in one bundle:
+     - **Zero Target-Token Inventory Across Victim (`idx 5`):** Instead of holding target token `0x57aab42804434c4cb118ee7fe5865859483051f8` between frontrun and backrun, `idx 5` executes an **intentionally losing cross-pool reverse-arb (`-$4.58`)** — pulling `32.00 USDT` from Vault `0x144d395b`, buying `1,351.54` tokens on `UniV4 PoolManager` (`0x28e2ea09`), and immediately selling all `1,351.54` tokens into the victim's target pool PCS V3 `0xa99aab3aa49e84481ef2d583e0d98b9c12e44e10` for `27.42 USDT` (crashing `0xa99aab3a` while returning `USDT` to `0x144d395b` so **zero target token inventory** is carried across victim `idx 6`).
+     - **Dust Reverse-Direction Spoof Swap (`$0.00857`):** At the end of `idx 5`, the frontrun appends a tiny reverse buy (`0.008571 USDT → 0.427660` tokens) on `0xa99aab3a` immediately after its `1,351.54`-token dump. Naive filters that inspect only the *last* `Swap` event's direction per pool (rather than net pool token delta) see a `BUY` before the victim's `SELL` and miss the same-direction push.
+     - **Victim & Cross-Pool Backrun (`idx 6–8`):** Victim `idx 6` sells `5,342.94` tokens into the crashed `0xa99aab3a` pool; backrun `idx 7` (via `1inch v5` `0x1111111254eeb25477b68fb85ed929f73a960582` `0x0502b1c5` + `GFD` hook) pulls `27.42 USDT`, buys `1,487.87` tokens cheaply on `0xa99aab3a`, and sells them back on `UniV4` (`0x28e2ea09`) for `32.87 USDT` (`+$5.45` in `idx 7`, **`+$0.87` net**); `idx 8` pays `0.00141 BNB` via `0x36accdfa8f` (`0xbc73ddf0`).
+   - **Verified `blk 140905971` proof hashes (`$0.87` gross, `0.00141 BNB` bribe):**
+     - Front (`idx 5`, `-$4.58` reverse-arb + `$0.00857` spoof buy via `0xd9c500df` + `0xc46a4fc1`): `0xf56d6405d46ad1a569469995f3279052c3599b6802618790dc83ea54d031d8dd`
+     - Victim (`idx 6`, sells `5,342.94` of `0x57aab428` on `0xa99aab3a`): `0x0cfd3dcb19894bc59ca9175215b2a6e66a2d2dd472291843362716ad2ea4d285`
+     - Back (`idx 7`, `+$5.45` arb on `0xa99aab3a → UniV4` via `1inch v5` + `GFD`): `0x2cb3c2bfcb6e335ba2584e64b8324e7587bbede6977fbda50fec5942ddc381fa`
+     - Bribe (`idx 8`, `0.00141 BNB` via `0x36accdfa8f` `0xbc73ddf0`): `0x80e213a7391b077ca7b1564095c7d0d5f1a0f4c1b7a0284b9daea5e7304276ff`
 
 ---
 
@@ -234,7 +268,9 @@ Resolved from `bnb-chain/bsc-mev-info/main/mainnet/validator-list.toml`:
 1. **Immediate Cluster Banlist:** Drop any bundle touching `0x144d395b5562c742259932d2ee6e1d8d092a21b8`, `0x36accdfa8fd659640e7067c90715f055686ab3ba`, `0xc46a4fc10943afe6860f8a832d4c18c6eb7fdf7e` (Trojan buffer), `0x92c723830edceaf9e0e1cd192af0a9a52c71279f` (`GFD`), `0x723508dd82759d8350fcf96eed43b9d8801caadb`, `0x25af352f4490cb40f12bd5a881bdd99838cc9c14`, `0x6935d647c7ee6a01a7282f5d490aef9e651355c4`, `0xf98de191900c6064f3f3996fe2d0c1632d68f417`, or any of the 50 EOAs below.
 2. **Root-Cause Detection Fix (Kills All Future Redeployments):**
    - **Never whitelist by top-level `tx.to` router address or require identical `tx.from`.**
-   - **Internal Pool-Direction Pattern:** Across every simulated bundle `tx[0..n-1]`, inspect emitted `Swap` / `Transfer` logs. If `tx[i]` buys token `X` on pool `P`, an intervening `tx[j]` (`i < j < k`, unrelated sender) buys `X` on `P`, and `tx[k]` sells `X` on `P`, reject the entire bundle even if `tx[i]`/`tx[k]` use different EOAs, call whitelisted routers, or move the builder bribe into `tx[k+1]`.
+   - **Internal Pool-Direction Pattern (Net Delta per Pool):** Across every simulated bundle `tx[0..n-1]`, compute each transaction's **net signed token flow `(Δtoken0, Δtoken1)`** per pool (ignoring individual dust reverse-swaps such as `blk 140905971`'s `$0.00857` spoof buy). If `tx[i]`'s net swap pushes pool `P` in the same direction as an intervening unrelated `tx[j]` (`i < j < k`), and `tx[k]`'s net swap moves `P` in the opposite direction, reject the entire bundle even if `tx[i]`/`tx[k]` use different EOAs, call whitelisted routers, or move the builder bribe into `tx[k+1]`.
+   - **Singleton Pool Manager Indexing (`UniV4` / `InfinityCL`):** Key pool state by `(log.address, poolId)` rather than `log.address` alone — specifically indexing `Uniswap v4 PoolManager` (`0x28e2ea090877bf75740558f6bfb36a5ffee9e9df`) `Swap` (`0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f`, `poolId = topic[1]`) and PancakeSwap Infinity CL alongside V2/V3 pair contracts so stable-to-stable (`USDT/USDC`) and long-tail `UniV4` sandwiches cannot bypass pair-level filters.
+   - **Zero-Inventory Cross-Pool Pre-Push Detection:** Do not require `tx[i]` to hold target-token inventory across victim `tx[j]`. Flag bundles where a net-losing cross-pool `tx[i]` pushes pool `P` in the same direction as `tx[j]` (`i < j < k`) and `tx[k]` profits by trading back against `P`, even if `tx[i]` immediately liquidates its target token on another venue and returns quote currency to Vault `V` before `tx[j]`.
    - **Internal Vault Round-Trip Pattern:** Reject any bundle where `tx[i]` pulls ERC-20 liquidity from internal contract `V` and `tx[k]` returns `>=` that amount (or swaps target token via `V`) back to `V` across an intervening unrelated tx `tx[j]`.
 
 ---
