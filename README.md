@@ -130,41 +130,6 @@ flowchart LR
 | **Backup Helper Contract** | `0x6935d647c7ee6a01a7282f5d490aef9e651355c4` | Active since Mar 2026 | `7,725 B` · `0xc9723e64` swap/inline-bribe helper (`12,330` inline bribes) |
 | **Sibling Arb Executor** | `0xf98de191900c6064f3f3996fe2d0c1632d68f417` | `115,104,971` (`2026-08-10 10:29`) | `22,311 B` · Shares Vault `0x144d395b`, selector `0xbc73ddf0`, and exact 50-EOA pool |
 
-### 4.2 Two Active Filter-Bypass Pipelines
-
-1. **Primary Pipeline (`0x36accdfa8f` + `GFD`, `147,115` blocks — 4-tx atomic bundle, 3 distinct EOAs, `type 0x1`, `0.05 Gwei`):**
-   - **Tx 1 (Frontrun, `EOA A`, `0` bribe — Universal Router `0x05` Calldata Smuggling):** Calls a whitelisted retail router (most commonly PancakeSwap Universal Router `0xd9c500df`, plus `0x5994814f`, KyberSwap `0x6131b5fa`, 0x Settler `0x0000000000001ff3`, 1inch v6 `0x11111112`, Binance Web3 `0x1de460f3`, PCS V3 SmartRouter `0x1b81d678`, `0xe971d5fc`). On Universal Router (e.g. `blk 140612967`, tx `0xeeecad1c052e193b5f9050821462f56d45f730456f0d0584b20119313ea30b4a`), `tx1` sends **`34–35` back-to-back `0x05` (`TRANSFER`) commands** targeting custom fake-ERC20 buffer **`0xc46a4fc10943afe6860f8a832d4c18c6eb7fdf7e`** (`slot 2 = 0x36accdfa8f`, `name/symbol/totalSupply` all revert). `inputs[0]` sets the payload byte-length header (`0x6a4` = `1,700 B`), and each subsequent `transfer(recipient, value)` hides **52 bytes** (`20 B` in `recipient` + `32 B` in `value`, starting with `0x36accdfa8f` selector `0xf4724de3`) into EIP-1153 transient storage (`TSTORE`). On the final chunk, `0xc46a4fc1` reassembles the payload via `TLOAD` and executes `0x36accdfa8f` from inside Universal Router to pull capital from `0x144d395b` and buy the target pool directly.
-   - **Tx 2 (Victim):** Retail swap.
-   - **Tx 3 (Backrun, `EOA B`, `0` bribe):** Calls a whitelisted router with `0.000112 BNB` to buy custom hook token **`0x92c72383...279f` (`GFD`)**. Inside `GFD.transfer()`, a hidden callback invokes `0x36accdfa8f` to sell the frontrun bag and return principal + profit to `0x144d395b`.
-   - **Tx 4 (Decoupled Bribe, `EOA C`):** Separate tx paying builder tip directly (`0x1266c6be` BlockRazor) or via `0x36accdfa8f` (`0xbc73ddf0` → `0xe89c42bc` Jetbldr, `0x4848489f` 48Club, or shared relay proxy `0xdfcfb98c` used by `BlockRazor` & `bloXroute`).
-2. **Backup Pipeline (`0x723508dd` + `0x25af352f` + `0x6935d647`, `33,522` blocks — 4–5 tx atomic bundle, 3–4 EOAs):**
-   - **Tx 1 (Frontrun, `EOA A`):** Universal Router `0xd9c500df` → pulls capital from `0x144d395b` through `0x723508dd`, deposits acquired target token back into `0x144d395b`.
-   - **Tx 2 (Victim):** Retail swap.
-   - **Tx 3–4 (Backrun, `EOA B` + `EOA C`):** `0x25af352f` pulls target token from `0x144d395b`; `0x6935d647` (`0xc9723e64`) dumps it back to quote token (paying bribe either inline via `tx.value` in `P1–P4`, e.g., `31.88 BNB` on `blk 89838615`, or in a separate Tx 5 `0x25af352f` `0xbc73ddf0` call in `P5–P9`, e.g., `8.11 BNB` on `blk 134492753`).
-
-### 4.3 Advanced Filter-Evasion Variants Observed Post-Disclosure (`2026-12-22`)
-
-1. **`Uniswap v4 PoolManager` (`0x28e2ea09`) Stable-to-Stable Sandwiches (Evading V2/V3-Only Pool Indexers):**
-   - Observed on **`bloXroute`** (e.g., **`blk 140808602`** at `2026-12-22 09:26:34 UTC`, validator `figment`, **`$35.14` gross / `0.05473 BNB` bribe** — inflicting a **`-9.0%` (`-$35.56`)** loss on a `$397.99` `USDT → USDC` retail swap; also **`blk 140804139`** at `08:53:05 UTC`, **`$22.83` gross / `0.03455 BNB` bribe**).
-   - Both legs execute inside singleton `Uniswap v4 PoolManager` (`0x28e2ea090877bf75740558f6bfb36a5ffee9e9df`) rather than per-pair V2/V3 pool contracts. Filters that only key sandwich checks by `log.address` or only index V2/V3 `Swap` topics miss `PoolManager` `Swap` events (`0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f`) keyed by `bytes32 poolId` (`topic[1]`).
-   - **Verified `blk 140808602` proof hashes (`USDT → USDC`, `$35.14` gross):**
-     - Front (`idx 1`, `23,623 USDT → 23,597 USDC` via `0xd9c500df` + `0xc46a4fc1`): `0x0516c47cede0d6b02bef7f88a42dcab753cba0c48f00956ea589949b6c75b6aa`
-     - Victim (`idx 2`, `397.99 USDT → 362.43 USDC`): `0x001ab6bd74b51698cea78296a2b2d1e1f0e1f96d4148e56a955082a06713f89a`
-     - Back (`idx 3`, `23,597 USDC → 23,658 USDT`, `GFD` hook): `0xc44ae8b87f22fffbf8e2c1ce25190cefeced53e535f2ddec767c2b55ad2f0a07`
-     - Bribe (`idx 4`, `0.05473 BNB` → `0xdfcfb98c` relay): `0xefc92ed34097c5c7e02d5f191725265ebed3ac9d4d7f0a81c6c264bcdc84d556`
-2. **Zero-Inventory Cross-Pool Sandwich + Dust Direction-Spoofing (`Jetbldr` Post-Patch Edge Case):**
-   - Observed as the sole `$0.87` leak across `9.7h` following `Jetbldr`'s Dec 22 filter rollout (**`blk 140905971`** at `2026-12-22 21:37:09 UTC`, **`$0.87` gross / `0.00141 BNB` bribe**). Combines two anti-filter tricks in one bundle:
-     - **Zero Target-Token Inventory Across Victim (`idx 5`):** Instead of holding target token `0x57aab42804434c4cb118ee7fe5865859483051f8` between frontrun and backrun, `idx 5` executes an **intentionally losing cross-pool reverse-arb (`-$4.58`)** — pulling `32.00 USDT` from Vault `0x144d395b`, buying `1,351.54` tokens on `UniV4 PoolManager` (`0x28e2ea09`), and immediately selling all `1,351.54` tokens into the victim's target pool PCS V3 `0xa99aab3aa49e84481ef2d583e0d98b9c12e44e10` for `27.42 USDT` (crashing `0xa99aab3a` while returning `USDT` to `0x144d395b` so **zero target token inventory** is carried across victim `idx 6`).
-     - **Dust Reverse-Direction Spoof Swap (`$0.00857`):** At the end of `idx 5`, the frontrun appends a tiny reverse buy (`0.008571 USDT → 0.427660` tokens) on `0xa99aab3a` immediately after its `1,351.54`-token dump. Naive filters that inspect only the *last* `Swap` event's direction per pool (rather than net pool token delta) see a `BUY` before the victim's `SELL` and miss the same-direction push.
-     - **Victim & Cross-Pool Backrun (`idx 6–8`):** Victim `idx 6` sells `5,342.94` tokens into the crashed `0xa99aab3a` pool; backrun `idx 7` (via `1inch v5` `0x1111111254eeb25477b68fb85ed929f73a960582` `0x0502b1c5` + `GFD` hook) pulls `27.42 USDT`, buys `1,487.87` tokens cheaply on `0xa99aab3a`, and sells them back on `UniV4` (`0x28e2ea09`) for `32.87 USDT` (`+$5.45` in `idx 7`, **`+$0.87` net**); `idx 8` pays `0.00141 BNB` via `0x36accdfa8f` (`0xbc73ddf0`).
-   - **Verified `blk 140905971` proof hashes (`$0.87` gross, `0.00141 BNB` bribe):**
-     - Front (`idx 5`, `-$4.58` reverse-arb + `$0.00857` spoof buy via `0xd9c500df` + `0xc46a4fc1`): `0xf56d6405d46ad1a569469995f3279052c3599b6802618790dc83ea54d031d8dd`
-     - Victim (`idx 6`, sells `5,342.94` of `0x57aab428` on `0xa99aab3a`): `0x0cfd3dcb19894bc59ca9175215b2a6e66a2d2dd472291843362716ad2ea4d285`
-     - Back (`idx 7`, `+$5.45` arb on `0xa99aab3a → UniV4` via `1inch v5` + `GFD`): `0x2cb3c2bfcb6e335ba2584e64b8324e7587bbede6977fbda50fec5942ddc381fa`
-     - Bribe (`idx 8`, `0.00141 BNB` via `0x36accdfa8f` `0xbc73ddf0`): `0x80e213a7391b077ca7b1564095c7d0d5f1a0f4c1b7a0284b9daea5e7304276ff`
-
----
-
 ## 5. Top Clean Third-Party Proof Bundles
 
 All proof blocks below are 100% unrelated third-party retail victims (`0` involvement of any reporter address):
